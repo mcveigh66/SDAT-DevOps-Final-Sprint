@@ -1,5 +1,4 @@
-
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 
 import Navbar from "./components/Navbar";
@@ -13,44 +12,74 @@ import Aircraft from "./pages/Aircraft";
 import Gates from "./pages/Gates";
 import Flights from "./pages/Flights";
 
+import {
+  getFlights,
+  getAirlines,
+  getAircraft,
+  getAirports,
+  getGates,
+} from "./services/api";
+
 import "./App.css";
 
 function App() {
-  const [flights, setFlights] = useState([
-    {
-      id: 1,
-      flightNumber: "AC123",
-      airline: "Air Canada",
-      aircraft: "Boeing 737-800",
-      departure: "St. John's (YYT)",
-      arrival: "Toronto (YYZ)",
-      time: "10:30",
-      gate: "A1",
-      status: "On Time",
-    },
-    {
-      id: 2,
-      flightNumber: "WS456",
-      airline: "WestJet",
-      aircraft: "Boeing 737-800",
-      departure: "Toronto (YYZ)",
-      arrival: "St. John's (YYT)",
-      time: "11:45",
-      gate: "A2",
-      status: "Delayed",
-    },
-    {
-      id: 3,
-      flightNumber: "PD789",
-      airline: "Porter Airlines",
-      aircraft: "Embraer E195-E2",
-      departure: "St. John's (YYT)",
-      arrival: "Ottawa (YOW)",
-      time: "12:15",
-      gate: "B1",
-      status: "Boarding",
-    },
-  ]);
+  const [flights, setFlights] = useState([]);
+  const [airlines, setAirlines] = useState([]);
+  const [aircraft, setAircraft] = useState([]);
+  const [airports, setAirports] = useState([]);
+  const [gates, setGates] = useState([]);
+
+  useEffect(() => {
+    async function loadData() {
+      try {
+        const [
+          flightData,
+          airlineData,
+          aircraftData,
+          airportData,
+          gateData,
+        ] = await Promise.all([
+          getFlights(),
+          getAirlines(),
+          getAircraft(),
+          getAirports(),
+          getGates(),
+        ]);
+
+        const formattedFlights = flightData.map((flight) => ({
+          id: flight.id,
+          flightNumber: flight.flightNumber,
+          airline: flight.airline?.name || "",
+          airlineId: flight.airline?.id || "",
+          aircraft: flight.aircraft?.model || "",
+          aircraftId: flight.aircraft?.id || "",
+          departure: `${flight.departureAirport?.city || ""} (${flight.departureAirport?.code || ""})`,
+          departureAirportId: flight.departureAirport?.id || "",
+          arrival: `${flight.arrivalAirport?.city || ""} (${flight.arrivalAirport?.code || ""})`,
+          arrivalAirportId: flight.arrivalAirport?.id || "",
+          departureDate: flight.departureTime
+            ? flight.departureTime.substring(0, 10)
+            : "",
+          time: flight.departureTime
+            ? flight.departureTime.substring(11, 16)
+            : "",
+          gate: flight.gate?.gateNumber || "",
+          gateId: flight.gate?.id || "",
+          status: flight.status,
+        }));
+
+        setFlights(formattedFlights);
+        setAirlines(airlineData);
+        setAircraft(aircraftData);
+        setAirports(airportData);
+        setGates(gateData);
+      } catch (error) {
+        console.error("Failed to load airport data:", error);
+      }
+    }
+
+    loadData();
+  }, []);
 
   return (
     <BrowserRouter>
@@ -82,6 +111,10 @@ function App() {
               <Flights
                 flights={flights}
                 setFlights={setFlights}
+                airlines={airlines}
+                aircraft={aircraft}
+                airports={airports}
+                gates={gates}
               />
             }
           />

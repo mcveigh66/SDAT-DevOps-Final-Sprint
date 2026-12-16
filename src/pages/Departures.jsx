@@ -1,4 +1,3 @@
-
 import FlightTable from "../components/FlightTable";
 
 function Departures({ flights }) {

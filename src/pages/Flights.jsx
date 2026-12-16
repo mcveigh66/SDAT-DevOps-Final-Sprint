@@ -1,100 +1,141 @@
 
 import { useState } from "react";
 
-function Flights({ flights, setFlights }) {
+import {
+  addFlight,
+  updateFlight,
+  deleteFlight,
+} from "../services/api";
+
+function Flights({
+  flights,
+  setFlights,
+  airlines,
+  aircraft,
+  airports,
+  gates,
+}) {
   const [flightNumber, setFlightNumber] = useState("");
-  const [airline, setAirline] = useState("");
-  const [aircraft, setAircraft] = useState("");
-  const [departure, setDeparture] = useState("");
-  const [arrival, setArrival] = useState("");
+  const [airlineId, setAirlineId] = useState("");
+  const [aircraftId, setAircraftId] = useState("");
+  const [departureAirportId, setDepartureAirportId] = useState("");
+  const [arrivalAirportId, setArrivalAirportId] = useState("");
+  const [departureDate, setDepartureDate] = useState("");
   const [time, setTime] = useState("");
-  const [gate, setGate] = useState("");
+  const [gateId, setGateId] = useState("");
   const [status, setStatus] = useState("On Time");
   const [editingId, setEditingId] = useState(null);
 
   function clearForm() {
     setFlightNumber("");
-    setAirline("");
-    setAircraft("");
-    setDeparture("");
-    setArrival("");
+    setAirlineId("");
+    setAircraftId("");
+    setDepartureAirportId("");
+    setArrivalAirportId("");
+    setDepartureDate("");
     setTime("");
-    setGate("");
+    setGateId("");
     setStatus("On Time");
     setEditingId(null);
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     if (
       !flightNumber.trim() ||
-      !airline.trim() ||
-      !aircraft.trim() ||
-      !departure.trim() ||
-      !arrival.trim() ||
+      !airlineId ||
+      !aircraftId ||
+      !departureAirportId ||
+      !arrivalAirportId ||
+      !departureDate ||
       !time ||
-      !gate.trim()
+      !gateId
     ) {
       alert("Please fill in all fields.");
       return;
     }
 
-    if (departure.trim().toLowerCase() === arrival.trim().toLowerCase()) {
+    if (departureAirportId === arrivalAirportId) {
       alert("Departure and arrival airports must be different.");
       return;
     }
 
     const flightData = {
       flightNumber: flightNumber.trim().toUpperCase(),
-      airline: airline.trim(),
-      aircraft: aircraft.trim(),
-      departure: departure.trim(),
-      arrival: arrival.trim(),
-      time,
-      gate: gate.trim().toUpperCase(),
+      airline: { id: Number(airlineId) },
+      aircraft: { id: Number(aircraftId) },
+      departureAirport: { id: Number(departureAirportId) },
+      arrivalAirport: { id: Number(arrivalAirportId) },
+      gate: { id: Number(gateId) },
+      departureTime: `${departureDate}T${time}:00`,
       status,
     };
 
-    if (editingId !== null) {
-      setFlights((currentFlights) =>
-        currentFlights.map((flight) =>
-          flight.id === editingId
-            ? { ...flight, ...flightData }
-            : flight
-        )
-      );
-    } else {
-      setFlights((currentFlights) => [
-        ...currentFlights,
-        {
-          id: Date.now(),
-          ...flightData,
-        },
-      ]);
-    }
+    try {
+      if (editingId !== null) {
+        await updateFlight(editingId, flightData);
+      } else {
+        await addFlight(flightData);
+      }
 
-    clearForm();
+      const response = await fetch("http://localhost:8080/api/flights");
+
+      if (!response.ok) {
+        throw new Error("Could not refresh flights");
+      }
+
+      const updatedFlights = await response.json();
+
+      const formattedFlights = updatedFlights.map((flight) => ({
+        id: flight.id,
+        flightNumber: flight.flightNumber,
+        airline: flight.airline?.name || "",
+        aircraft: flight.aircraft?.model || "",
+        departure: `${flight.departureAirport?.city || ""} (${flight.departureAirport?.code || ""})`,
+        arrival: `${flight.arrivalAirport?.city || ""} (${flight.arrivalAirport?.code || ""})`,
+        time: flight.departureTime
+          ? flight.departureTime.substring(11, 16)
+          : "",
+        gate: flight.gate?.gateNumber || "",
+        status: flight.status,
+      }));
+
+      setFlights(formattedFlights);
+      clearForm();
+
+      alert(editingId !== null ? "Flight updated!" : "Flight added!");
+    } catch (error) {
+      console.error(error);
+      alert("Something went wrong. Could not save the flight.");
+    }
   }
 
   function handleEdit(flight) {
     setFlightNumber(flight.flightNumber);
-    setAirline(flight.airline);
-    setAircraft(flight.aircraft);
-    setDeparture(flight.departure);
-    setArrival(flight.arrival);
+    setAirlineId(String(flight.airlineId || ""));
+    setAircraftId(String(flight.aircraftId || ""));
+    setDepartureAirportId(String(flight.departureAirportId || ""));
+    setArrivalAirportId(String(flight.arrivalAirportId || ""));
+    setDepartureDate(flight.departureDate || "");
     setTime(flight.time);
-    setGate(flight.gate);
+    setGateId(String(flight.gateId || ""));
     setStatus(flight.status);
     setEditingId(flight.id);
   }
 
-  function handleDelete(id) {
+  async function handleDelete(id) {
     const confirmed = window.confirm(
       "Are you sure you want to delete this flight?"
     );
 
-    if (confirmed) {
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      await deleteFlight(id);
+
       setFlights((currentFlights) =>
         currentFlights.filter((flight) => flight.id !== id)
       );
@@ -102,6 +143,11 @@ function Flights({ flights, setFlights }) {
       if (editingId === id) {
         clearForm();
       }
+
+      alert("Flight deleted!");
+    } catch (error) {
+      console.error(error);
+      alert("Could not delete flight.");
     }
   }
 
@@ -125,32 +171,58 @@ function Flights({ flights, setFlights }) {
               onChange={(event) => setFlightNumber(event.target.value)}
             />
 
-            <input
-              type="text"
-              placeholder="Airline"
-              value={airline}
-              onChange={(event) => setAirline(event.target.value)}
-            />
+            <select
+              value={airlineId}
+              onChange={(event) => setAirlineId(event.target.value)}
+            >
+              <option value="">Select Airline</option>
+              {airlines.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={aircraftId}
+              onChange={(event) => setAircraftId(event.target.value)}
+            >
+              <option value="">Select Aircraft</option>
+              {aircraft.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.model} ({item.registration || "No registration"})
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={departureAirportId}
+              onChange={(event) => setDepartureAirportId(event.target.value)}
+            >
+              <option value="">Select Departure Airport</option>
+              {airports.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.city} ({item.code})
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={arrivalAirportId}
+              onChange={(event) => setArrivalAirportId(event.target.value)}
+            >
+              <option value="">Select Arrival Airport</option>
+              {airports.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.city} ({item.code})
+                </option>
+              ))}
+            </select>
 
             <input
-              type="text"
-              placeholder="Aircraft Model"
-              value={aircraft}
-              onChange={(event) => setAircraft(event.target.value)}
-            />
-
-            <input
-              type="text"
-              placeholder="Departure Airport"
-              value={departure}
-              onChange={(event) => setDeparture(event.target.value)}
-            />
-
-            <input
-              type="text"
-              placeholder="Arrival Airport"
-              value={arrival}
-              onChange={(event) => setArrival(event.target.value)}
+              type="date"
+              value={departureDate}
+              onChange={(event) => setDepartureDate(event.target.value)}
             />
 
             <input
@@ -159,12 +231,17 @@ function Flights({ flights, setFlights }) {
               onChange={(event) => setTime(event.target.value)}
             />
 
-            <input
-              type="text"
-              placeholder="Gate (e.g. A1)"
-              value={gate}
-              onChange={(event) => setGate(event.target.value)}
-            />
+            <select
+              value={gateId}
+              onChange={(event) => setGateId(event.target.value)}
+            >
+              <option value="">Select Gate</option>
+              {gates.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.gateNumber} - {item.terminal}
+                </option>
+              ))}
+            </select>
 
             <select
               value={status}
