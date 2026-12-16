@@ -1,22 +1,22 @@
 
 import FlightTable from "../components/FlightTable";
 
-function Arrivals({ flights }) {
-  const arrivingFlights = flights.filter(
-    (flight) => flight.arrival.includes("St. John's")
+function Departures({ flights }) {
+  const departingFlights = flights.filter(
+    (flight) => flight.departure && flight.departure.trim() !== ""
   );
 
   return (
     <div>
-      <h1 className="page-title">Arriving Flights</h1>
+      <h1 className="page-title">Departing Flights</h1>
 
       <p className="page-description">
-        View flights arriving at St. John's International Airport.
+        View flights leaving St. John's International Airport.
       </p>
 
-      <FlightTable flights={arrivingFlights} />
+      <FlightTable flights={departingFlights} />
     </div>
   );
 }
 
-export default Arrivals;
+export default Departures;
